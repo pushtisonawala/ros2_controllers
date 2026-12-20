@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -160,6 +161,17 @@ controller_interface::CallbackReturn CartesianTrajectoryController::on_configure
       "Parameter 'joints' must list exactly the movable joints from '%s' to '%s': [%s].",
       ctc_params_.kinematics.base.c_str(), ctc_params_.kinematics.tip.c_str(), expected.c_str());
     return controller_interface::CallbackReturn::ERROR;
+  }
+  chain_lower_limits_.assign(chain_joints_.size(), -std::numeric_limits<double>::infinity());
+  chain_upper_limits_.assign(chain_joints_.size(), std::numeric_limits<double>::infinity());
+  for (size_t i = 0; i < chain_joints_.size(); ++i)
+  {
+    const auto joint = model.getJoint(chain_joints_[i]);
+    if (joint->type != urdf::Joint::CONTINUOUS && joint->limits)
+    {
+      chain_lower_limits_[i] = joint->limits->lower;
+      chain_upper_limits_[i] = joint->limits->upper;
+    }
   }
 
   auto qos = rclcpp::SystemDefaultsQoS();
@@ -445,6 +457,18 @@ bool CartesianTrajectoryController::solve_ik_along_path(
         "%.4f rad.",
         t, position_error, orientation_error);
       return false;
+    }
+    for (size_t j = 0; j < dof_; ++j)
+    {
+      const double q_j = q[static_cast<Eigen::Index>(j)];
+      if (q_j < chain_lower_limits_[j] || q_j > chain_upper_limits_[j])
+      {
+        RCLCPP_WARN(
+          get_node()->get_logger(),
+          "IK needs joint '%s' at %.4f rad at t = %.3f s, outside its limits [%.4f, %.4f].",
+          chain_joints_[j].c_str(), q_j, t, chain_lower_limits_[j], chain_upper_limits_[j]);
+        return false;
+      }
     }
 
     trajectory_msgs::msg::JointTrajectoryPoint jp;

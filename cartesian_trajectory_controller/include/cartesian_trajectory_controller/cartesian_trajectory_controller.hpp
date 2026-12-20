@@ -90,6 +90,9 @@ private:
 
   /// Movable joints from kinematics.base to kinematics.tip, the order the kinematics plugin uses.
   std::vector<std::string> chain_joints_;
+  /// Position limits of each joint in chain_joints_; infinite for continuous joints.
+  std::vector<double> chain_lower_limits_;
+  std::vector<double> chain_upper_limits_;
   /// Index in params_.joints of each joint in chain_joints_.
   std::vector<size_t> chain_to_joints_;
 
