@@ -251,7 +251,7 @@ protected:
   static std::pair<Eigen::Vector3d, Eigen::Quaterniond> sine_pose(
     const Eigen::Isometry3d & x0, double s)
   {
-    return offset_pose(x0, {0.25 * s, 0.06 * s, 0.04 * std::sin(2.0 * M_PI * s)}, 0.5 * s);
+    return offset_pose(x0, {0.25 * s, 0.06 * s, 0.04 * std::sin(2.0 * M_PI * s)}, -0.5 * s);
   }
 
   static trajectory_msgs::msg::MultiDOFJointTrajectory::SharedPtr make_sine_msg(
@@ -663,6 +663,22 @@ TEST_F(CartesianTrajectoryControllerTest, rejects_unreachable_target)
   const double tip_error = (fk(joint_values_).translation() - tgt.first).norm();
   EXPECT_LT(joint_travel(), 1e-6) << "the arm moved anyway, ending " << tip_error
                                   << " m away from the target";
+}
+
+TEST_F(CartesianTrajectoryControllerTest, rejects_target_beyond_joint_limits)
+{
+  activate();
+  // tilting the tool 1 rad in place needs joint_a5 past its 2.094 rad upper limit
+  const auto tgt = offset_pose(fk(HOME), {0.0, 0.0, 0.0}, 1.0);
+  const auto msg = make_pose_msg(BASE, tgt.first, tgt.second, 5.0);
+
+  trajectory_msgs::msg::JointTrajectory joint_traj;
+  EXPECT_FALSE(controller_->build_joint_trajectory(*msg, joint_traj))
+    << "a target beyond the joint limits was accepted";
+
+  controller_->reference_callback(msg);
+  run(600);
+  EXPECT_LT(joint_travel(), 1e-6) << "the arm moved anyway, joint_a5 = " << joint_values_[4];
 }
 
 // A single-pose chunk with no time_from_start executes over a speed-synthesized duration.
