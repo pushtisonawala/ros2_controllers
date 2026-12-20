@@ -42,14 +42,13 @@ Each incoming message is converted into a joint trajectory in four steps:
    Up to ``ik.max_iterations`` steps are taken per sample. If the end effector is still further
    from the path than ``ik.position_tolerance`` or ``ik.orientation_tolerance``, for example
    because the pose is out of reach, the message is rejected and the arm keeps its current motion.
+   The message is also rejected if a joint would leave the position limits given in the robot
+   description; continuous joints have no position limits and are not checked.
 4. The resulting joint trajectory is handed to the joint trajectory controller, which executes it in
    the real-time loop.
 
 The conversion runs once per message in the subscription callback, not in the control loop, so the
 real-time path is unchanged from the joint trajectory controller.
-
-.. warning::
-   Joint limits are not checked, see :ref:`cartesian_trajectory_controller_limitations`.
 
 .. note::
    Higher ``kinematics.alpha`` lags the path more; lower is less stable near singularities.
@@ -88,8 +87,8 @@ Known limitations
 -----------------
 
 * Only the ``~/cartesian_reference`` topic is handled; a Cartesian action interface is future work.
-* Joint limits are not checked, so a joint clamped by the controller manager makes the end effector
-  leave the path without an error.
+* Only joint position limits are checked, and a path that needs a joint beyond them is rejected
+  rather than solved another way. Joint velocity and acceleration limits are not checked.
 * There is no redundancy resolution or singularity detection.
 * A future ``header.stamp`` is rejected, since deferred start is not supported yet, see
   `#2760 <https://github.com/ros-controls/ros2_controllers/issues/2760>`__.
