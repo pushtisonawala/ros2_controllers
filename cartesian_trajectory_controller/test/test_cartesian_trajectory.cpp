@@ -15,6 +15,7 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -272,6 +273,64 @@ TEST(TestCartesianTrajectory, synthesized_multi_waypoint_timing_respects_speed_l
     EXPECT_LE(peak_linear, max_linear + 1e-6)
       << "waypoints x = " << xs[0] << " -> " << xs[1] << " -> " << xs[2] << " peak at "
       << peak_linear << " m/s";
+  }
+}
+
+// A rotation that turns back on itself must slow to a stop at the turning point, like a
+// translation reversal, instead of flipping its direction at full angular speed.
+TEST(TestCartesianTrajectory, synthesized_rotation_reversal_stops_at_turning_point)
+{
+  const Eigen::Vector3d origin = Eigen::Vector3d::Zero();
+  const double max_linear = 0.1;
+  const double max_angular = 0.5;
+
+  const std::vector<std::vector<double>> cases = {
+    {0.0, 0.5, 0.0},  // turn 0.5 rad about z and back
+    {0.0, 0.5, 0.4}   // turn back only part of the way
+  };
+
+  for (const auto & yaws : cases)
+  {
+    std::vector<double> times = {0.0};
+    std::vector<Eigen::Vector3d> positions;
+    std::vector<Eigen::Quaterniond> orientations;
+    for (const double yaw : yaws)
+    {
+      positions.push_back(origin);
+      orientations.emplace_back(Eigen::AngleAxisd(yaw, Eigen::Vector3d::UnitZ()));
+    }
+    for (size_t i = 1; i < orientations.size(); ++i)
+    {
+      times.push_back(
+        times.back() + cartesian_trajectory_controller::min_segment_duration(
+                         origin, orientations[i - 1], origin, orientations[i], max_linear,
+                         max_angular, 0.01));
+    }
+    const CartesianTrajectory traj(times, positions, orientations);
+
+    const double dt = 1e-3;
+    double peak_angular = 0.0;
+    double speed_at_turn = 0.0;
+    Eigen::Vector3d p;
+    Eigen::Quaterniond q_prev, q;
+    ASSERT_TRUE(traj.sample(0.0, p, q_prev));
+    for (double t = dt; t <= traj.duration(); t += dt)
+    {
+      ASSERT_TRUE(traj.sample(t, p, q));
+      const double speed = q_prev.angularDistance(q) / dt;
+      peak_angular = std::max(peak_angular, speed);
+      if (std::abs(t - times[1]) < dt)
+      {
+        speed_at_turn = std::max(speed_at_turn, speed);
+      }
+      q_prev = q;
+    }
+    EXPECT_LE(peak_angular, max_angular + 1e-6)
+      << "yaw " << yaws[0] << " -> " << yaws[1] << " -> " << yaws[2] << " peak at "
+      << peak_angular << " rad/s";
+    EXPECT_LT(speed_at_turn, 0.01)
+      << "yaw " << yaws[0] << " -> " << yaws[1] << " -> " << yaws[2]
+      << " still turning at " << speed_at_turn << " rad/s at the turning point";
   }
 }
 
