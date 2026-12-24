@@ -23,6 +23,20 @@
 
 namespace cartesian_trajectory_controller
 {
+namespace
+{
+/// Rotation from a to b along the shorter arc, as axis times angle in the base frame.
+Eigen::Vector3d rotation_vector(const Eigen::Quaterniond & a, const Eigen::Quaterniond & b)
+{
+  Eigen::Quaterniond delta = (b * a.conjugate()).normalized();
+  if (delta.w() < 0.0)
+  {
+    delta.coeffs() *= -1.0;
+  }
+  const Eigen::AngleAxisd turn(delta);
+  return turn.angle() * turn.axis();
+}
+}  // namespace
 
 // TODO(vedh1234): implement an exact motion profile instead of this factor.
 constexpr double peak_speed_ratio = 1.5;
@@ -70,14 +84,17 @@ CartesianTrajectory::CartesianTrajectory(
     channels.points[i].time_from_start = rclcpp::Duration::from_seconds(times_[i]);
   }
   // A C2 spline through a reversal overshoots it and peaks above the synthesized speed (#2757).
-  // Stop at every knot where the path doubles back and solve each run between stops separately:
-  // C2 inside a run, rest-to-rest at the stops, so the 1.5 peak factor holds again.
+  // Stop at every knot where the path or its rotation doubles back and solve each run between
+  // stops separately: C2 inside a run, rest-to-rest at the stops, so the 1.5 peak factor holds
+  // again.
   std::vector<size_t> run_bounds = {0};
   for (size_t i = 1; i + 1 < positions_.size(); ++i)
   {
     const Eigen::Vector3d incoming = positions_[i] - positions_[i - 1];
     const Eigen::Vector3d outgoing = positions_[i + 1] - positions_[i];
-    if (incoming.dot(outgoing) < 0.0)
+    const Eigen::Vector3d turning_in = rotation_vector(orientations_[i - 1], orientations_[i]);
+    const Eigen::Vector3d turning_out = rotation_vector(orientations_[i], orientations_[i + 1]);
+    if (incoming.dot(outgoing) < 0.0 || turning_in.dot(turning_out) < 0.0)
     {
       run_bounds.push_back(i);
     }

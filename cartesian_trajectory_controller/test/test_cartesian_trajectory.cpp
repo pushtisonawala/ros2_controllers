@@ -302,9 +302,9 @@ TEST(TestCartesianTrajectory, synthesized_rotation_reversal_stops_at_turning_poi
     for (size_t i = 1; i < orientations.size(); ++i)
     {
       times.push_back(
-        times.back() + cartesian_trajectory_controller::min_segment_duration(
-                         origin, orientations[i - 1], origin, orientations[i], max_linear,
-                         max_angular, 0.01));
+        times.back() +
+        cartesian_trajectory_controller::min_segment_duration(
+          origin, orientations[i - 1], origin, orientations[i], max_linear, max_angular, 0.01));
     }
     const CartesianTrajectory traj(times, positions, orientations);
 
@@ -326,11 +326,11 @@ TEST(TestCartesianTrajectory, synthesized_rotation_reversal_stops_at_turning_poi
       q_prev = q;
     }
     EXPECT_LE(peak_angular, max_angular + 1e-6)
-      << "yaw " << yaws[0] << " -> " << yaws[1] << " -> " << yaws[2] << " peak at "
-      << peak_angular << " rad/s";
+      << "yaw " << yaws[0] << " -> " << yaws[1] << " -> " << yaws[2] << " peak at " << peak_angular
+      << " rad/s";
     EXPECT_LT(speed_at_turn, 0.01)
-      << "yaw " << yaws[0] << " -> " << yaws[1] << " -> " << yaws[2]
-      << " still turning at " << speed_at_turn << " rad/s at the turning point";
+      << "yaw " << yaws[0] << " -> " << yaws[1] << " -> " << yaws[2] << " still turning at "
+      << speed_at_turn << " rad/s at the turning point";
   }
 }
 
